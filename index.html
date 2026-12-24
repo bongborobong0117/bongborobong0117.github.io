@@ -1,0 +1,1799 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bongborobong0117's Vibecoded Game Launcher</title>
+
+  <!-- Tailwind CSS CDN 및 클래스 기반 다크 모드 설정 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+    };
+  </script>
+
+  <!-- 초기 렌더링 시 깜빡임 없이 저장/시스템 테마(라이트·다크) 즉시 적용 -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('arcade-theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var shouldUseDark = saved === 'dark' ? true : saved === 'light' ? false : Boolean(prefersDark);
+        document.documentElement.classList.toggle('dark', shouldUseDark);
+      } catch (err) {
+        var fallbackDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle('dark', Boolean(fallbackDark));
+      }
+    })();
+  </script>
+
+  <!-- 유려한 그라데이션, 배경 오브, 카드 스포트라이트, 등장 애니메이션 전용 최소 스타일 -->
+  <style>
+    /* 기본 부드러운 스크롤 및 텍스트 렌더링 개선 */
+    html {
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+    }
+
+    /* 배경 앰비언트 글로우 오브: 고비용 filter: blur 대신 순수 라디얼 그라데이션 + translate3d 전용 GPU 애니메이션 */
+    @keyframes floatSlow {
+      0%, 100% {
+        transform: translate3d(0, 0, 0);
+      }
+      50% {
+        transform: translate3d(26px, -24px, 0);
+      }
+    }
+
+    @keyframes floatSlowReverse {
+      0%, 100% {
+        transform: translate3d(0, 0, 0);
+      }
+      50% {
+        transform: translate3d(-24px, 22px, 0);
+      }
+    }
+
+    .bg-ambient-layer {
+      contain: strict;
+      transform: translateZ(0);
+    }
+
+    .orb-1 {
+      background: radial-gradient(circle, rgba(251, 146, 60, 0.22) 0%, rgba(251, 146, 60, 0.08) 38%, transparent 70%);
+      will-change: transform;
+      animation: floatSlow 18s ease-in-out infinite;
+    }
+    .dark .orb-1 {
+      background: radial-gradient(circle, rgba(249, 115, 22, 0.2) 0%, rgba(249, 115, 22, 0.07) 40%, transparent 70%);
+    }
+
+    .orb-2 {
+      background: radial-gradient(circle, rgba(96, 165, 250, 0.22) 0%, rgba(96, 165, 250, 0.08) 38%, transparent 70%);
+      will-change: transform;
+      animation: floatSlowReverse 21s ease-in-out infinite;
+    }
+    .dark .orb-2 {
+      background: radial-gradient(circle, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0.07) 40%, transparent 70%);
+    }
+
+    .orb-3 {
+      background: radial-gradient(circle, rgba(52, 211, 153, 0.16) 0%, rgba(52, 211, 153, 0.05) 40%, transparent 70%);
+      will-change: transform;
+      animation: floatSlow 25s ease-in-out infinite;
+    }
+    .dark .orb-3 {
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0.04) 42%, transparent 70%);
+    }
+
+    /* 모달 열림 중에는 배경 오브 애니메이션을 잠시 멈춰 GPU 리소스를 모달 전환에 집중 */
+    body.modal-open .orb-1,
+    body.modal-open .orb-2,
+    body.modal-open .orb-3 {
+      animation-play-state: paused;
+    }
+
+    /* 은은한 격자 배경 패턴 (다크/라이트 모드 대응) */
+    .bg-grid-pattern {
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+    .dark .bg-grid-pattern {
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.055) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* 카드 호버 시 마우스 커서를 따라오는 스포트라이트 글로우 */
+    .game-card {
+      position: relative;
+      isolation: isolate;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.22s ease,
+                  border-color 0.25s ease,
+                  box-shadow 0.28s ease;
+    }
+    #cardGrid .game-card:hover {
+      transform: translate3d(0, -6px, 0);
+    }
+    #cardGrid .game-card:active {
+      transform: translate3d(0, -2px, 0) scale(0.98);
+    }
+    .game-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      background: radial-gradient(
+        420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+        var(--glow-color, rgba(249, 115, 22, 0.45)),
+        transparent 55%
+      );
+      -webkit-mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      opacity: 0;
+      transition: opacity 0.28s ease;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .game-card:hover::before {
+      opacity: 1;
+    }
+
+    /* 카드 내부 은은한 광원 */
+    .card-spotlight {
+      background: radial-gradient(
+        340px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+        var(--inner-glow, rgba(249, 115, 22, 0.08)),
+        transparent 65%
+      );
+    }
+
+    /* AI 모델별 카드 배경 테마 (Claude: 주황색 / Gemini: 빨·노·초·파 4색 그라데이션) */
+    .game-card.card-bg-claude {
+      background: linear-gradient(
+        145deg,
+        rgba(255, 247, 237, 0.97) 0%,
+        rgba(255, 237, 213, 0.94) 55%,
+        rgba(254, 215, 170, 0.9) 100%
+      );
+      border-color: rgba(251, 146, 60, 0.48);
+      box-shadow:
+        0 10px 30px -14px rgba(234, 88, 12, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+    #cardGrid .game-card.card-bg-claude:hover {
+      border-color: rgba(249, 115, 22, 0.78);
+      box-shadow:
+        0 22px 44px -16px rgba(234, 88, 12, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+    .dark .game-card.card-bg-claude {
+      background: linear-gradient(
+        145deg,
+        rgba(46, 24, 14, 0.95) 0%,
+        rgba(34, 18, 11, 0.95) 55%,
+        rgba(56, 26, 10, 0.94) 100%
+      );
+      border-color: rgba(251, 146, 60, 0.36);
+      box-shadow:
+        0 14px 36px -14px rgba(234, 88, 12, 0.3),
+        inset 0 1px 0 rgba(253, 186, 116, 0.14);
+    }
+    .dark #cardGrid .game-card.card-bg-claude:hover {
+      border-color: rgba(251, 146, 60, 0.65);
+      box-shadow:
+        0 24px 48px -16px rgba(249, 115, 22, 0.42),
+        inset 0 1px 0 rgba(253, 186, 116, 0.24);
+    }
+
+    .game-card.card-bg-gemini {
+      border-color: transparent;
+      background-image:
+        linear-gradient(
+          135deg,
+          rgba(254, 226, 226, 0.96) 0%,
+          rgba(254, 249, 195, 0.95) 34%,
+          rgba(220, 252, 231, 0.95) 67%,
+          rgba(219, 234, 254, 0.97) 100%
+        ),
+        linear-gradient(
+          135deg,
+          rgba(239, 68, 68, 0.58) 0%,
+          rgba(234, 179, 8, 0.58) 34%,
+          rgba(34, 197, 94, 0.58) 67%,
+          rgba(59, 130, 246, 0.64) 100%
+        );
+      background-origin: border-box;
+      background-clip: padding-box, border-box;
+      box-shadow:
+        0 10px 30px -14px rgba(59, 130, 246, 0.3),
+        0 6px 20px -12px rgba(239, 68, 68, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+    #cardGrid .game-card.card-bg-gemini:hover {
+      box-shadow:
+        0 22px 46px -14px rgba(59, 130, 246, 0.4),
+        0 10px 26px -12px rgba(234, 179, 8, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+    .dark .game-card.card-bg-gemini {
+      border-color: transparent;
+      background-image:
+        linear-gradient(
+          135deg,
+          rgba(58, 18, 22, 0.95) 0%,
+          rgba(48, 40, 12, 0.94) 34%,
+          rgba(12, 42, 28, 0.94) 67%,
+          rgba(15, 28, 56, 0.96) 100%
+        ),
+        linear-gradient(
+          135deg,
+          rgba(239, 68, 68, 0.52) 0%,
+          rgba(234, 179, 8, 0.46) 34%,
+          rgba(34, 197, 94, 0.48) 67%,
+          rgba(59, 130, 246, 0.6) 100%
+        );
+      background-origin: border-box;
+      background-clip: padding-box, border-box;
+      box-shadow:
+        0 14px 38px -14px rgba(59, 130, 246, 0.34),
+        0 8px 24px -12px rgba(239, 68, 68, 0.24),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    .dark #cardGrid .game-card.card-bg-gemini:hover {
+      box-shadow:
+        0 24px 50px -14px rgba(59, 130, 246, 0.46),
+        0 12px 28px -12px rgba(34, 197, 94, 0.32),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    /* 확장 모달 전용 AI 모델별 깊이감 있는 그림자 */
+    .expanded-card.card-bg-claude {
+      box-shadow:
+        0 32px 90px -18px rgba(154, 52, 18, 0.38),
+        inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+    .dark .expanded-card.card-bg-claude {
+      box-shadow:
+        0 36px 100px -16px rgba(0, 0, 0, 0.85),
+        0 0 60px -24px rgba(249, 115, 22, 0.46),
+        inset 0 1px 0 rgba(253, 186, 116, 0.18);
+    }
+    .expanded-card.card-bg-gemini {
+      box-shadow:
+        0 32px 90px -18px rgba(30, 64, 175, 0.34),
+        0 12px 36px -14px rgba(220, 38, 38, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+    .dark .expanded-card.card-bg-gemini {
+      box-shadow:
+        0 36px 100px -16px rgba(0, 0, 0, 0.88),
+        0 0 64px -22px rgba(59, 130, 246, 0.44),
+        inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    /* 카드 그리드 초기 등장 애니메이션 */
+    @keyframes cardEnter {
+      from {
+        opacity: 0;
+        transform: translate3d(0, 18px, 0) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+    }
+    .animate-card-enter {
+      animation: cardEnter 0.46s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+
+    /* 버튼 1: Made by Claude - 풍부한 주황색 그라데이션 & 부드러운 광택 효과 */
+    .btn-claude {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #fb923c 0%, #f97316 48%, #ea580c 100%);
+      box-shadow: 0 8px 22px -6px rgba(249, 115, 22, 0.52),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.24s ease;
+    }
+    .btn-claude:hover {
+      transform: translate3d(0, -1px, 0);
+      box-shadow: 0 14px 28px -6px rgba(249, 115, 22, 0.65),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    .btn-claude:active {
+      transform: translate3d(0, 0, 0) scale(0.985);
+    }
+
+    /* 버튼 2: Made by Gemini - background-position 리페인트 대신 ::before transform 이동으로 60fps 흐름 */
+    @keyframes geminiFlowTransform {
+      0% {
+        transform: translate3d(0, 0, 0);
+      }
+      100% {
+        transform: translate3d(-50%, 0, 0);
+      }
+    }
+    .btn-gemini {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      background: #ef4444;
+      box-shadow: 0 10px 26px -6px rgba(59, 130, 246, 0.48),
+                  0 6px 18px -6px rgba(239, 68, 68, 0.4),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.24s ease;
+    }
+    .btn-gemini::before {
+      content: '';
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 200%;
+      background: linear-gradient(
+        115deg,
+        #ef4444 0%,
+        #eab308 16%,
+        #22c55e 33%,
+        #3b82f6 50%,
+        #22c55e 66%,
+        #eab308 83%,
+        #ef4444 100%
+      );
+      transform: translate3d(0, 0, 0);
+      z-index: -1;
+      pointer-events: none;
+    }
+    .btn-gemini:hover {
+      transform: translate3d(0, -1px, 0);
+      box-shadow: 0 14px 32px -6px rgba(34, 197, 94, 0.5),
+                  0 8px 22px -6px rgba(234, 179, 8, 0.45),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    }
+    .btn-gemini:hover::before {
+      will-change: transform;
+      animation: geminiFlowTransform 3.8s ease-in-out infinite alternate;
+    }
+    .btn-gemini:active {
+      transform: translate3d(0, 0, 0) scale(0.985);
+    }
+    /* 노란 구간 위에서도 흰색 텍스트 가독성을 확실히 보장하는 미세 텍스트 섀도우 */
+    .btn-gemini-text {
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 10px rgba(0, 0, 0, 0.35);
+    }
+
+    /* 버튼 위 지나가는 쉬머(광택) 하이라이트: left 대신 GPU 가속 transform 사용 */
+    .btn-shine::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(
+        110deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.38) 50%,
+        transparent 100%
+      );
+      transform: translate3d(-200%, 0, 0) skewX(-18deg);
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .btn-shine:hover::after {
+      transform: translate3d(280%, 0, 0) skewX(-18deg);
+    }
+
+    /* Gemini 4색 뱃지 점 및 텍스트 포인트 */
+    .gemini-badge-dot {
+      background: conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #ef4444);
+    }
+
+    /* 커스텀 토스트 메시지 박스 트랜지션 */
+    .toast-hidden {
+      opacity: 0;
+      transform: translate3d(-50%, 16px, 0) scale(0.96);
+      pointer-events: none;
+    }
+    .toast-visible {
+      opacity: 1;
+      transform: translate3d(-50%, 0, 0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* 확장 카드 모달 배경 및 카드 내부 세부 정보 트랜지션 (compositor 전용 속성만 사용) */
+    .modal-backdrop {
+      opacity: 0;
+      transform: translateZ(0);
+      will-change: opacity;
+      transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .modal-backdrop.is-open {
+      opacity: 1;
+    }
+
+    .expanded-card {
+      transform-origin: center center;
+      will-change: transform, opacity;
+      contain: layout style;
+    }
+
+    .modal-details {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+      will-change: transform, opacity;
+      transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .modal-details.is-visible {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+    .modal-details.is-hiding {
+      opacity: 0;
+      transform: translate3d(0, 4px, 0);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+
+    /* 접근성: 움직임 줄이기 설정 존중 */
+    @media (prefers-reduced-motion: reduce) {
+      .orb-1, .orb-2, .orb-3, .animate-card-enter, .btn-gemini:hover::before {
+        animation: none !important;
+      }
+      .btn-shine::after {
+        display: none;
+      }
+      .modal-backdrop, .expanded-card, .modal-details, .game-card {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 transition-colors duration-300 dark:bg-[#070a12] dark:text-slate-100">
+
+  <!-- 배경 장식 레이어: GPU 가속 라디얼 그라데이션 오브 & 미세 격자 패턴 -->
+  <div class="bg-ambient-layer pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
+    <div class="bg-grid-pattern absolute inset-0 opacity-70 [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_80%)]"></div>
+    <div class="orb-1 absolute -left-48 -top-52 h-[48rem] w-[48rem] rounded-full"></div>
+    <div class="orb-2 absolute -right-48 -top-12 h-[46rem] w-[46rem] rounded-full"></div>
+    <div class="orb-3 absolute bottom-[-16rem] left-1/4 h-[44rem] w-[44rem] rounded-full"></div>
+  </div>
+
+  <!-- 메인 컨테이너 -->
+  <div class="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+
+    <!-- 상단 바: 브랜드 로고/아이디 & 다크/라이트 테마 토글 -->
+    <header class="mb-10 flex flex-col gap-6 sm:mb-12">
+      <div class="flex items-center justify-between gap-2 sm:gap-4">
+        <!-- 제작자 핸들 뱃지 -->
+        <div class="inline-flex min-w-0 items-center gap-2 rounded-full border border-slate-200/80 bg-white/75 px-3 py-1.5 shadow-sm backdrop-blur-md sm:gap-2.5 sm:px-3.5 dark:border-white/10 dark:bg-white/[0.05]">
+          <span class="relative flex h-2.5 w-2.5 shrink-0">
+            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+          </span>
+          <span class="truncate text-[11px] font-semibold tracking-wide text-slate-700 sm:text-xs dark:text-slate-200">
+            bongborobong0117.github.io
+          </span>
+        </div>
+
+        <!-- 시스템 / 라이트 / 다크 3단 테마 전환 컨트롤 -->
+        <div
+          id="themeSwitcher"
+          role="group"
+          aria-label="화면 테마 설정"
+          class="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/80 p-1 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-white/[0.06]"
+        >
+          <button
+            type="button"
+            data-theme-mode="system"
+            aria-label="시스템 설정에 맞추기"
+            aria-pressed="true"
+            title="시스템 설정 자동"
+            class="theme-mode-btn inline-flex min-h-[34px] min-w-[34px] items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-[background-color,color,box-shadow] duration-200 sm:min-h-[36px] sm:px-3"
+          >
+            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+              <path d="M8 21h8M12 17v4"></path>
+            </svg>
+            <span class="hidden sm:inline">시스템</span>
+          </button>
+          <button
+            type="button"
+            data-theme-mode="light"
+            aria-label="라이트 모드"
+            aria-pressed="false"
+            title="라이트 모드"
+            class="theme-mode-btn inline-flex min-h-[34px] min-w-[34px] items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-[background-color,color,box-shadow] duration-200 sm:min-h-[36px] sm:px-3"
+          >
+            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <span class="hidden sm:inline">라이트</span>
+          </button>
+          <button
+            type="button"
+            data-theme-mode="dark"
+            aria-label="다크 모드"
+            aria-pressed="false"
+            title="다크 모드"
+            class="theme-mode-btn inline-flex min-h-[34px] min-w-[34px] items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-[background-color,color,box-shadow] duration-200 sm:min-h-[36px] sm:px-3"
+          >
+            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+            <span class="hidden sm:inline">다크</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 메인 타이틀 및 안내 문구 -->
+      <div class="mx-auto max-w-3xl text-center">
+        <h1 class="bg-gradient-to-r from-orange-500 via-rose-500 to-blue-600 bg-clip-text pb-1 text-3xl font-extrabold leading-tight tracking-tight text-transparent sm:text-5xl dark:from-orange-300 dark:via-amber-200 dark:to-sky-400">
+          bongborobong0117's Vibecoded Game Launcher
+        </h1>
+        <p class="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
+          카드를 눌러 자세한 설명과 링크를 확인하고 바로 실행해 보세요.
+        </p>
+      </div>
+
+      <!-- 제작 AI 필터 탭 및 실시간 검색 바 -->
+      <div class="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+        <div
+          role="tablist"
+          aria-label="제작 AI 필터"
+          class="inline-flex flex-wrap items-center justify-center gap-1 rounded-2xl border border-slate-200/80 bg-white/75 p-1.5 shadow-sm backdrop-blur-md sm:justify-start dark:border-white/10 dark:bg-white/[0.05]"
+        >
+          <button type="button" role="tab" data-filter="all" aria-selected="true" class="filter-btn inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-[background-color,color,box-shadow,transform] duration-200 sm:text-sm">
+            <span>전체</span>
+            <span id="countAll" class="rounded-full bg-white/20 px-1.5 py-0.5 text-[11px]">0</span>
+          </button>
+          <button type="button" role="tab" data-filter="claude" aria-selected="false" class="filter-btn inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-[background-color,color,box-shadow,transform] duration-200 sm:text-sm">
+            <span class="filter-dot h-2.5 w-2.5 rounded-full bg-orange-500" aria-hidden="true"></span>
+            <span>Claude</span>
+            <span id="countClaude" class="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[11px]">0</span>
+          </button>
+          <button type="button" role="tab" data-filter="gemini" aria-selected="false" class="filter-btn inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-[background-color,color,box-shadow,transform] duration-200 sm:text-sm">
+            <span class="filter-dot gemini-badge-dot h-2.5 w-2.5 rounded-full" aria-hidden="true"></span>
+            <span>Gemini</span>
+            <span id="countGemini" class="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[11px]">0</span>
+          </button>
+        </div>
+
+        <div class="relative w-full sm:w-72">
+          <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="게임 검색 (단축키 /)"
+            aria-label="게임 검색"
+            class="min-h-[48px] w-full rounded-2xl border border-slate-200/80 bg-white/80 py-2.5 pl-10 pr-10 text-sm text-slate-900 shadow-sm backdrop-blur-md transition placeholder:text-slate-400 focus:border-orange-400 focus:outline-none focus:ring-2 focus:ring-orange-400/25 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-orange-400/70"
+          />
+          <button
+            id="clearSearch"
+            type="button"
+            aria-label="검색어 지우기"
+            class="hidden absolute right-2.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
+          >
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 메인 콘텐츠: 반응형 카드 그리드 -->
+    <main class="flex-1">
+      <div
+        id="cardGrid"
+        class="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:gap-6"
+        aria-live="polite"
+      ></div>
+
+      <!-- 검색/필터 결과 없음 상태 -->
+      <div
+        id="emptyState"
+        class="hidden flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300/90 bg-white/60 px-6 py-16 text-center backdrop-blur-md dark:border-white/15 dark:bg-white/[0.03]"
+      >
+        <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/5 dark:text-slate-500">
+          <svg class="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+            <path d="M8 11h6"></path>
+          </svg>
+        </div>
+        <h2 class="text-lg font-bold text-slate-800 dark:text-slate-100">일치하는 프로젝트가 없어요</h2>
+        <p class="mt-1.5 text-sm text-slate-500 dark:text-slate-400">다른 키워드로 검색하거나 필터를 초기화해 보세요.</p>
+        <button
+          id="resetAllBtn"
+          type="button"
+          class="mt-5 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+        >
+          필터 초기화
+        </button>
+      </div>
+    </main>
+
+    <!-- 하단 푸터 -->
+    <footer class="mt-14 border-t border-slate-200/70 pt-6 pb-4 dark:border-white/10">
+      <div class="flex flex-col items-center justify-between gap-3 text-center text-xs text-slate-500 sm:flex-row sm:text-left dark:text-slate-400">
+        <p>
+          © <span id="currentYear">2026</span>
+          <strong class="font-semibold text-slate-700 dark:text-slate-200">bongborobong0117's Vibecoded Game Launcher</strong>
+        </p>
+        <p class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full bg-orange-500"></span>
+            Claude 카드·버튼: 주황색
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="gemini-badge-dot h-2 w-2 rounded-full"></span>
+            Gemini 카드·버튼: 빨·노·초·파 그라데이션
+          </span>
+        </p>
+      </div>
+
+      <!-- 맨 하단 GitHub 리포지터리 바로가기 링크 -->
+      <div class="mt-5 flex justify-center">
+        <a
+          href="https://github.com/bongborobong0117/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="bongborobong0117 GitHub 리포지터리 새 창으로 열기"
+          class="group inline-flex min-h-[42px] max-w-full items-center gap-2.5 rounded-full border border-slate-200/90 bg-white/80 px-5 py-2 text-xs font-semibold text-slate-700 shadow-sm backdrop-blur-md transition-[transform,background-color,border-color,box-shadow,color] duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white hover:text-slate-900 hover:shadow-md active:translate-y-0 active:scale-[0.98] sm:text-sm dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:border-white/25 dark:hover:bg-white/[0.1] dark:hover:text-white"
+        >
+          <!-- GitHub 아이콘 (인라인 SVG) -->
+          <svg class="h-4 w-4 shrink-0 text-slate-800 transition-transform duration-200 group-hover:scale-110 dark:text-white" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+          </svg>
+          <span class="truncate">github.com/bongborobong0117/</span>
+          <!-- 외부 링크 화살표 아이콘 -->
+          <svg class="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 17 17 7"></path>
+            <path d="M7 7h10v10"></path>
+          </svg>
+        </a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 카드 클릭 시 가운데로 이동하며 확장되는 상세 모달 오버레이 -->
+  <div
+    id="cardModalOverlay"
+    class="fixed inset-0 z-50 hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modalCardTitle"
+  >
+    <!-- 반투명 블러 배경 (클릭 시 닫기) -->
+    <div
+      id="cardModalBackdrop"
+      class="modal-backdrop absolute inset-0 bg-slate-900/55 backdrop-blur dark:bg-[#02040a]/75"
+    ></div>
+
+    <!-- 선택된 카드 위치에서 중앙으로 확장되는 카드 본체 (모달 자체의 backdrop-blur 제거로 GPU 프레임 드랍 방지) -->
+    <div
+      id="expandedCard"
+      class="game-card expanded-card fixed flex flex-col overflow-hidden rounded-3xl border"
+    ></div>
+  </div>
+
+  <!-- 커스텀 토스트 메시지 박스 (alert 대신 사용, 모달 위에 표시되도록 z-[70]) -->
+  <div
+    id="toast"
+    role="status"
+    aria-live="polite"
+    class="toast-hidden fixed bottom-6 left-1/2 z-[70] inline-flex items-center gap-2.5 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-3 text-sm font-medium text-white shadow-2xl backdrop-blur-sm transition-[transform,opacity] duration-300 dark:border-white/15 dark:bg-slate-800/95"
+  >
+    <span id="toastIcon" class="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
+      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+    </span>
+    <span id="toastMessage">링크가 복사되었습니다.</span>
+  </div>
+
+  <script>
+    /**
+     * 제작 AI별 프로젝트 개수 뱃지 갱신
+     */
+    function updateCounts() {
+      const countAllEl = document.getElementById('countAll');
+      const countClaudeEl = document.getElementById('countClaude');
+      const countGeminiEl = document.getElementById('countGemini');
+
+      if (countAllEl) countAllEl.textContent = String(GAMES.length);
+      if (countClaudeEl) {
+        countClaudeEl.textContent = String(GAMES.filter((game) => game.maker === 'claude').length);
+      }
+      if (countGeminiEl) {
+        countGeminiEl.textContent = String(GAMES.filter((game) => game.maker === 'gemini').length);
+      }
+    }
+
+    /**
+     * 런처에 표시할 게임 / 시뮬레이터 목록 데이터
+     */
+    const GAMES = [
+      {
+        id: 'steal-the-car',
+        title: 'Steal the Car',
+        displayUrl: 'bongborobong0117.github.io/steal-the-car/',
+        url: 'https://bongborobong0117.github.io/steal-the-car/',
+        description: '평범하게 자동차를 훔치는 게임.',
+        maker: 'claude',
+        makerLabel: 'Made by Claude',
+        category: '액션·아케이드',
+        bannerClass: 'from-orange-500/22 via-amber-500/18 to-rose-500/22 dark:from-orange-500/20 dark:via-amber-500/15 dark:to-rose-600/20',
+        accentGlow: 'rgba(249, 115, 22, 0.52)',
+        innerGlow: 'rgba(249, 115, 22, 0.09)',
+        svg: `
+          <svg viewBox="0 0 220 110" class="h-full w-full" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="carBody" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#fb923c"/>
+                <stop offset="100%" stop-color="#ea580c"/>
+              </linearGradient>
+              <radialGradient id="headlight" cx="0.5" cy="0.5" r="0.5">
+                <stop offset="0%" stop-color="#fde047" stop-opacity="0.75"/>
+                <stop offset="100%" stop-color="#fde047" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <!-- 도로 라인 -->
+            <line x1="12" y1="84" x2="208" y2="84" stroke="currentColor" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="10 8"/>
+            <!-- 헤드라이트 광원 -->
+            <ellipse cx="182" cy="64" rx="34" ry="14" fill="url(#headlight)"/>
+            <!-- 속도선 -->
+            <path d="M18 52h28M10 62h22M24 72h18" stroke="#fb923c" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round"/>
+            <!-- 스포츠카 실루엣 -->
+            <path d="M48 70l6-14c2-4 6-6 10-6h18l18-13c4-3 9-4 14-4h26c6 0 11 3 15 8l12 10 12 3c5 1 8 5 8 10v6c0 3-2 5-5 5H53c-3 0-5-2-5-5z" fill="url(#carBody)"/>
+            <!-- 차창 -->
+            <path d="M88 49l13-9c2-1.5 5-2 8-2h22c4 0 8 2 10 5l6 6H88z" fill="#0f172a" fill-opacity="0.72"/>
+            <!-- 바퀴 -->
+            <circle cx="80" cy="76" r="11" fill="#0f172a" stroke="#fed7aa" stroke-width="3"/>
+            <circle cx="80" cy="76" r="3.5" fill="#fdba74"/>
+            <circle cx="154" cy="76" r="11" fill="#0f172a" stroke="#fed7aa" stroke-width="3"/>
+            <circle cx="154" cy="76" r="3.5" fill="#fdba74"/>
+            <!-- 라이트 -->
+            <rect x="176" y="59" width="8" height="4" rx="2" fill="#fef08a"/>
+            <!-- 열쇠 포인트 -->
+            <g transform="translate(154,18) rotate(-18)">
+              <circle cx="8" cy="8" r="5" stroke="#fdba74" stroke-width="2.2"/>
+              <path d="M13 8h13m-4 0v4m-4-4v3" stroke="#fdba74" stroke-width="2.2" stroke-linecap="round"/>
+            </g>
+          </svg>
+        `,
+      },
+      {
+        id: 'maze-fps',
+        title: 'Maze FPS',
+        displayUrl: 'bongborobong0117.github.io/maze-fps/',
+        url: 'https://bongborobong0117.github.io/maze-fps/',
+        description: '거대한 미로 안에서 하는 현실적인 FPS 게임.',
+        maker: 'gemini',
+        makerLabel: 'Made by Gemini',
+        category: '3D FPS',
+        bannerClass: 'from-red-500/20 via-yellow-400/20 to-blue-500/22 dark:from-red-500/18 dark:via-emerald-500/15 dark:to-blue-500/22',
+        accentGlow: 'rgba(59, 130, 246, 0.55)',
+        innerGlow: 'rgba(34, 197, 94, 0.1)',
+        svg: `
+          <svg viewBox="0 0 220 110" class="h-full w-full" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="mazeGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ef4444"/>
+                <stop offset="35%" stop-color="#eab308"/>
+                <stop offset="70%" stop-color="#22c55e"/>
+                <stop offset="100%" stop-color="#3b82f6"/>
+              </linearGradient>
+            </defs>
+            <!-- 원근감 있는 3D 미로 복도 -->
+            <rect x="26" y="14" width="168" height="82" rx="6" stroke="url(#mazeGrad)" stroke-width="2" stroke-opacity="0.7"/>
+            <rect x="54" y="26" width="112" height="58" rx="4" stroke="url(#mazeGrad)" stroke-width="1.8" stroke-opacity="0.58"/>
+            <rect x="82" y="38" width="56" height="34" rx="2" stroke="url(#mazeGrad)" stroke-width="1.6" stroke-opacity="0.5"/>
+            <path d="M26 14l56 24M194 14l-56 24M26 96l56-24M194 96l-56-24" stroke="url(#mazeGrad)" stroke-width="1.5" stroke-opacity="0.45"/>
+            <!-- 출구/깊이 빛 -->
+            <rect x="96" y="46" width="28" height="18" rx="2" fill="url(#mazeGrad)" fill-opacity="0.22"/>
+            <!-- FPS 조준선 (Crosshair) -->
+            <circle cx="110" cy="55" r="16" stroke="#ffffff" stroke-opacity="0.88" stroke-width="1.8" stroke-dasharray="4 3"/>
+            <circle cx="110" cy="55" r="2.6" fill="#ef4444"/>
+            <path d="M110 31v9M110 70v9M86 55h9M125 55h9" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        `,
+      },
+      {
+        id: 'monoos',
+        title: 'MonoOS',
+        displayUrl: 'bongborobong0117.github.io/MonoOS-retro-os-simu/',
+        url: 'https://bongborobong0117.github.io/MonoOS-retro-os-simu/',
+        description: '가상 레트로 운영체제 시뮬레이터.',
+        maker: 'claude',
+        makerLabel: 'Made by Claude',
+        category: '시뮬레이터',
+        bannerClass: 'from-slate-500/20 via-orange-500/18 to-amber-500/22 dark:from-slate-500/20 dark:via-orange-500/15 dark:to-amber-600/18',
+        accentGlow: 'rgba(251, 146, 60, 0.5)',
+        innerGlow: 'rgba(251, 146, 60, 0.09)',
+        svg: `
+          <svg viewBox="0 0 220 110" class="h-full w-full" fill="none" aria-hidden="true">
+            <!-- 레트로 CRT 모니터 본체 -->
+            <rect x="52" y="12" width="116" height="72" rx="10" fill="#1e293b" stroke="#fb923c" stroke-width="2.2"/>
+            <!-- 화면 -->
+            <rect x="62" y="21" width="96" height="50" rx="4" fill="#090d16" stroke="#fed7aa" stroke-opacity="0.35" stroke-width="1"/>
+            <!-- 레트로 메뉴 바 -->
+            <rect x="62" y="21" width="96" height="8" rx="2" fill="#fb923c" fill-opacity="0.9"/>
+            <circle cx="68" cy="25" r="1.5" fill="#0f172a"/>
+            <rect x="74" y="23.8" width="16" height="2.4" rx="1" fill="#0f172a" fill-opacity="0.7"/>
+            <!-- 창 & 커맨드 프롬프트 -->
+            <rect x="69" y="34" width="52" height="30" rx="2" stroke="#fdba74" stroke-opacity="0.75" stroke-width="1.4"/>
+            <path d="M74 44l4 3-4 3" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="82" y="46" width="10" height="2.5" rx="0.8" fill="#fed7aa"/>
+            <rect x="74" y="54" width="28" height="2.2" rx="1" fill="#94a3b8" fill-opacity="0.6"/>
+            <!-- 우측 작은 아이콘들 -->
+            <rect x="131" y="35" width="18" height="12" rx="2" fill="#fdba74" fill-opacity="0.28" stroke="#fdba74" stroke-width="1"/>
+            <rect x="131" y="52" width="18" height="12" rx="2" fill="#fdba74" fill-opacity="0.18" stroke="#fdba74" stroke-width="1"/>
+            <!-- 받침대 -->
+            <path d="M95 84h30l5 11H90l5-11z" fill="#334155"/>
+            <rect x="80" y="94" width="60" height="4" rx="2" fill="#fb923c" fill-opacity="0.65"/>
+          </svg>
+        `,
+      },
+      {
+        id: 'haunted-school',
+        title: 'Haunted School',
+        displayUrl: 'bongborobong0117.github.io/haunted-school/',
+        url: 'https://bongborobong0117.github.io/haunted-school/',
+        description: '귀신들린 학교에서 하룻밤을 버티는 게임.',
+        maker: 'claude',
+        makerLabel: 'Made by Claude',
+        category: '호러·생존',
+        bannerClass: 'from-indigo-600/25 via-purple-700/20 to-orange-600/22 dark:from-indigo-900/45 dark:via-purple-900/35 dark:to-orange-700/22',
+        accentGlow: 'rgba(249, 115, 22, 0.5)',
+        innerGlow: 'rgba(168, 85, 247, 0.1)',
+        svg: `
+          <svg viewBox="0 0 220 110" class="h-full w-full" fill="none" aria-hidden="true">
+            <!-- 초승달 -->
+            <path d="M168 18a14 14 0 1 0 13 19 11 11 0 1 1-13-19z" fill="#fde68a" fill-opacity="0.88"/>
+            <!-- 별 & 안개 -->
+            <circle cx="42" cy="24" r="1.5" fill="#fef08a" fill-opacity="0.7"/>
+            <circle cx="62" cy="18" r="1.2" fill="#e2e8f0" fill-opacity="0.6"/>
+            <circle cx="144" cy="28" r="1.4" fill="#e2e8f0" fill-opacity="0.6"/>
+            <!-- 학교 실루엣 -->
+            <path d="M40 94V52h38V34l32-16 32 16v18h38v42H40z" fill="#1e1b4b" stroke="#fdba74" stroke-opacity="0.55" stroke-width="1.8"/>
+            <!-- 시계탑 원 -->
+            <circle cx="110" cy="40" r="9" fill="#0f172a" stroke="#fb923c" stroke-width="1.8"/>
+            <path d="M110 40v-5m0 5l4 2.5" stroke="#fde68a" stroke-width="1.8" stroke-linecap="round"/>
+            <!-- 어두운 창문 & 한 곳만 켜진 불빛 -->
+            <rect x="52" y="62" width="12" height="14" rx="1.5" fill="#0f172a"/>
+            <rect x="70" y="62" width="12" height="14" rx="1.5" fill="#f97316" fill-opacity="0.85"/>
+            <rect x="138" y="62" width="12" height="14" rx="1.5" fill="#0f172a"/>
+            <rect x="156" y="62" width="12" height="14" rx="1.5" fill="#f59e0b" fill-opacity="0.5"/>
+            <!-- 정문 -->
+            <path d="M98 94V72a12 12 0 0 1 24 0v22H98z" fill="#0f172a" stroke="#fdba74" stroke-opacity="0.4" stroke-width="1.5"/>
+            <!-- 바닥 안개 -->
+            <ellipse cx="110" cy="96" rx="84" ry="6" fill="#c4b5fd" fill-opacity="0.16"/>
+          </svg>
+        `,
+      },
+      {
+        id: 'avoid-zombies',
+        title: 'Avoid Zombies in the City',
+        displayUrl: 'bongborobong0117.github.io/avoid-zombies-in-the-city/',
+        url: 'https://bongborobong0117.github.io/avoid-zombies-in-the-city/',
+        description: '도시에서 좀비들을 최대한 오래 피하는 게임.',
+        maker: 'claude',
+        makerLabel: 'Made by Claude',
+        category: '서바이벌',
+        bannerClass: 'from-rose-600/22 via-orange-600/20 to-emerald-700/18 dark:from-rose-900/35 dark:via-orange-700/20 dark:to-emerald-900/28',
+        accentGlow: 'rgba(249, 115, 22, 0.5)',
+        innerGlow: 'rgba(239, 68, 68, 0.09)',
+        svg: `
+          <svg viewBox="0 0 220 110" class="h-full w-full" fill="none" aria-hidden="true">
+            <!-- 도시 스카이라인 -->
+            <path d="M18 94V44h22v50m0-34h24v34m0-58h26v58m0-40h28v40m0-48h24v48m0-26h26v26m0-38h24v38" fill="#1e293b" fill-opacity="0.88" stroke="#fb923c" stroke-opacity="0.32" stroke-width="1.5"/>
+            <!-- 빌딩 불빛 -->
+            <rect x="72" y="34" width="5" height="5" fill="#fdba74" fill-opacity="0.8"/>
+            <rect x="81" y="45" width="5" height="5" fill="#fdba74" fill-opacity="0.5"/>
+            <rect x="130" y="30" width="5" height="5" fill="#fde047" fill-opacity="0.7"/>
+            <rect x="174" y="44" width="5" height="5" fill="#fb923c" fill-opacity="0.7"/>
+            <!-- 달리는 생존자 (주황색 강조) -->
+            <g transform="translate(66, 52)">
+              <circle cx="14" cy="6" r="5" fill="#fb923c"/>
+              <path d="M12 12l-3 12 8 4 3 10M9 24l-7 8M12 14l8 3 4-4M10 15l-6 4" stroke="#fb923c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <!-- 뒤쫓는 좀비 실루엣 (초록 포인트) -->
+            <g transform="translate(124, 56)" opacity="0.9">
+              <circle cx="10" cy="6" r="4.6" fill="#4ade80"/>
+              <path d="M10 12v14l-5 10m5-10l6 10M10 15l-10 1M10 19l-9 2" stroke="#4ade80" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <!-- 위험 레이더 펄스 -->
+            <path d="M110 22l12 20H98l12-20z" fill="#ef4444" fill-opacity="0.22" stroke="#f87171" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M110 30v5m0 3.5h.01" stroke="#fecaca" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        `,
+      },
+      {
+        id: 'pigeon-poo',
+        title: 'Pigeon Poo Game',
+        displayUrl: 'bongborobong0117.github.io/pigeon-poo-game/',
+        url: 'https://bongborobong0117.github.io/pigeon-poo-game/',
+        description: '도시의 비둘기가 되어서 똥을 싸며 다니는 게임.',
+        maker: 'claude',
+        makerLabel: 'Made by Claude',
+        category: '캐주얼·유머',
+        bannerClass: 'from-sky-400/25 via-amber-400/20 to-orange-500/22 dark:from-sky-500/20 dark:via-orange-500/16 dark:to-amber-600/22',
+        accentGlow: 'rgba(249, 115, 22, 0.5)',
+        innerGlow: 'rgba(56, 189, 248, 0.1)',
+        svg: `
+          <svg viewBox="0 0 220 110" class="h-full w-full" fill="none" aria-hidden="true">
+            <!-- 구름 -->
+            <path d="M26 38a10 10 0 0 1 18-6 12 12 0 0 1 20 8H26z" fill="#e0f2fe" fill-opacity="0.55"/>
+            <path d="M158 32a8 8 0 0 1 15-4 10 10 0 0 1 16 6h-31z" fill="#e0f2fe" fill-opacity="0.45"/>
+            <!-- 아래 작은 도시 지붕선 -->
+            <path d="M16 96V80h26v16m14 0V74h22v22m48 0V78h32v18m18 0V82h28v14" stroke="currentColor" stroke-opacity="0.28" stroke-width="2"/>
+            <!-- 날아가는 유쾌한 비둘기 -->
+            <g transform="translate(80, 18)">
+              <!-- 날개 뒤 -->
+              <path d="M24 22C12 4 2 6 6 20c2 7 12 11 22 10z" fill="#94a3b8"/>
+              <!-- 몸통 -->
+              <ellipse cx="32" cy="30" rx="20" ry="12" fill="#e2e8f0"/>
+              <!-- 꼬리 -->
+              <path d="M13 31L2 38l4-10z" fill="#64748b"/>
+              <!-- 머리 & 목 -->
+              <circle cx="49" cy="21" r="9.5" fill="#cbd5e1"/>
+              <path d="M44 26c4 4 10 4 12-1" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
+              <!-- 부리 -->
+              <path d="M58 20l10 3-10 3z" fill="#fb923c"/>
+              <!-- 눈 -->
+              <circle cx="52" cy="19" r="2.2" fill="#0f172a"/>
+              <circle cx="52.6" cy="18.3" r="0.8" fill="#ffffff"/>
+              <!-- 앞 날개 -->
+              <path d="M28 28c6-12 22-18 18-3-3 10-14 14-20 8z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+            </g>
+            <!-- 낙하 포인트 -->
+            <path d="M108 61v8" stroke="#f8fafc" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="2 3" stroke-linecap="round"/>
+            <path d="M108 73c3.5 5 5 7.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-5 5-10z" fill="#f8fafc" stroke="#fb923c" stroke-width="1.6"/>
+            <circle cx="106.5" cy="82" r="1.2" fill="#fed7aa"/>
+          </svg>
+        `,
+      },
+    ];
+
+    // 현재 필터 및 검색어 상태
+    let activeFilter = 'all';
+    let searchQuery = '';
+    let toastTimer = null;
+
+    // 확장 카드 모달 상태
+    let activeGame = null;
+    let activeOriginCard = null;
+    let isModalClosing = false;
+    let modalRevealTimer = null;
+    let modalFinishTimer = null;
+    let modalOpenRaf1 = null;
+    let modalOpenRaf2 = null;
+    let expandedCardRect = null;
+    let expandedCardSpotlightRaf = null;
+    let lastFocusedEl = null;
+    const cardRectCache = new WeakMap();
+    const cardSpotlightRafs = new WeakMap();
+    const cardGrid = document.getElementById('cardGrid');
+    const emptyState = document.getElementById('emptyState');
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearch');
+    const resetAllBtn = document.getElementById('resetAllBtn');
+    const filterButtons = Array.from(document.querySelectorAll('.filter-btn'));
+    const themeModeButtons = Array.from(document.querySelectorAll('.theme-mode-btn'));
+    const systemThemeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    const THEME_STORAGE_KEY = 'arcade-theme';
+    let currentThemeMode = 'system';
+    const cardModalOverlay = document.getElementById('cardModalOverlay');
+    const cardModalBackdrop = document.getElementById('cardModalBackdrop');
+    const expandedCard = document.getElementById('expandedCard');
+    const toastEl = document.getElementById('toast');
+    const toastMessageEl = document.getElementById('toastMessage');
+    const toastIconEl = document.getElementById('toastIcon');
+
+    /**
+     * 커스텀 토스트 메시지 표시 (alert() 대체)
+     */
+    function showToast(message, isError = false) {
+      toastMessageEl.textContent = message;
+      if (toastIconEl) {
+        if (isError) {
+          toastIconEl.className = 'flex h-5 w-5 items-center justify-center rounded-full bg-rose-500/20 text-rose-400';
+          toastIconEl.innerHTML = `
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+          `;
+        } else {
+          toastIconEl.className = 'flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400';
+          toastIconEl.innerHTML = `
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          `;
+        }
+      }
+
+      toastEl.classList.remove('toast-hidden');
+      toastEl.classList.add('toast-visible');
+
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.remove('toast-visible');
+        toastEl.classList.add('toast-hidden');
+      }, 2400);
+    }
+
+    /**
+     * 링크 주소를 클립보드에 복사 (iFrame 호환: document.execCommand('copy') 사용)
+     */
+    function copyLinkToClipboard(url, title) {
+      const tempTextarea = document.createElement('textarea');
+      tempTextarea.value = url;
+      tempTextarea.setAttribute('readonly', '');
+      tempTextarea.style.position = 'fixed';
+      tempTextarea.style.top = '-9999px';
+      tempTextarea.style.left = '-9999px';
+      tempTextarea.style.opacity = '0';
+      document.body.appendChild(tempTextarea);
+
+      try {
+        tempTextarea.focus();
+        tempTextarea.select();
+        tempTextarea.setSelectionRange(0, tempTextarea.value.length);
+        const copied = document.execCommand('copy');
+        if (copied) {
+          showToast(`"${title}" 링크가 복사되었습니다.`);
+        } else {
+          showToast('복사에 실패했습니다. 주소를 직접 복사해 주세요.', true);
+        }
+      } catch (err) {
+        showToast('복사 권한이 없습니다. 주소를 직접 복사해 주세요.', true);
+      } finally {
+        if (tempTextarea.parentNode) {
+          tempTextarea.parentNode.removeChild(tempTextarea);
+        }
+      }
+    }
+
+    /**
+     * 선택된 제작 AI 필터 탭 스타일 갱신
+     */
+    function updateFilterStyles() {
+      filterButtons.forEach((btn) => {
+        const filter = btn.dataset.filter;
+        const isActive = filter === activeFilter;
+        const badge = btn.querySelector('span:last-child');
+        const dot = btn.querySelector('.filter-dot');
+
+        btn.setAttribute('aria-selected', String(isActive));
+
+        const baseClasses =
+          'filter-btn inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-[background-color,color,box-shadow,transform] duration-200 sm:text-sm';
+
+        if (isActive) {
+          if (filter === 'claude') {
+            btn.className = `${baseClasses} bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-md shadow-orange-500/30`;
+            if (badge) badge.className = 'rounded-full bg-white/25 px-1.5 py-0.5 text-[11px] text-white';
+          } else if (filter === 'gemini') {
+            btn.className = `${baseClasses} btn-gemini btn-gemini-text text-white shadow-md`;
+            if (badge) badge.className = 'rounded-full bg-black/25 px-1.5 py-0.5 text-[11px] text-white';
+          } else {
+            btn.className = `${baseClasses} bg-slate-900 text-white shadow-md dark:bg-white dark:text-slate-900`;
+            if (badge) {
+              badge.className =
+                'rounded-full bg-white/20 px-1.5 py-0.5 text-[11px] text-white dark:bg-slate-900/15 dark:text-slate-900';
+            }
+          }
+        } else {
+          btn.className = `${baseClasses} text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white`;
+          if (badge) {
+            badge.className =
+              'rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[11px] text-slate-700 dark:bg-white/10 dark:text-slate-300';
+          }
+        }
+
+        if (dot) {
+          dot.classList.toggle('ring-2', isActive);
+          dot.classList.toggle('ring-white/80', isActive);
+        }
+      });
+    }
+
+    /**
+     * 모달 복제 SVG에서 gradient id 충돌을 방지하기 위해 접두사를 붙이는 유틸
+     */
+    function scopeSvgIds(svgMarkup, prefix) {
+      return svgMarkup
+        .replace(/id="([^"]+)"/g, `id="${prefix}-$1"`)
+        .replace(/url\(#([^)]+)\)/g, `url(#${prefix}-$1)`);
+    }
+
+    /**
+     * 시스템 '움직임 줄이기' 설정 여부 확인
+     */
+    function prefersReducedMotion() {
+      return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    /**
+     * 스크롤바 너비를 보상하며 배경 스크롤 잠금 (모달 열릴 때 화면이 옆으로 튀는 현상 방지)
+     */
+    function lockBodyScroll() {
+      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+      if (scrollbarWidth > 0) {
+        document.body.style.paddingRight = `${scrollbarWidth}px`;
+      }
+      document.body.style.overflow = 'hidden';
+      document.body.classList.add('modal-open');
+    }
+
+    /**
+     * 배경 스크롤 및 오브 애니메이션 복원
+     */
+    function unlockBodyScroll() {
+      document.body.style.overflow = '';
+      document.body.style.paddingRight = '';
+      document.body.classList.remove('modal-open');
+    }
+
+    /**
+     * 마우스 스포트라이트 CSS 변수를 rAF로 스로틀링해 레이아웃 스래싱 방지
+     */
+    function attachSpotlightListeners(element, getRect) {
+      let pendingX = 0;
+      let pendingY = 0;
+      let rafId = null;
+
+      element.addEventListener('pointermove', (event) => {
+        if (event.pointerType === 'touch') return;
+        const rect = getRect();
+        if (!rect) return;
+        pendingX = event.clientX - rect.left;
+        pendingY = event.clientY - rect.top;
+
+        if (rafId !== null) return;
+        rafId = requestAnimationFrame(() => {
+          element.style.setProperty('--mouse-x', `${pendingX}px`);
+          element.style.setProperty('--mouse-y', `${pendingY}px`);
+          rafId = null;
+        });
+      }, { passive: true });
+    }
+
+    /**
+     * 현재 뷰포트 기준 확장 카드의 중앙 목표 좌표/크기 계산
+     */
+    function computeModalTargetRect() {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const padding = vw < 640 ? 16 : 24;
+      const targetWidth = Math.min(vw - padding * 2, 520);
+
+      // 높이 측정을 위해 일시적으로 auto 레이아웃 적용
+      const prevStyles = {
+        width: expandedCard.style.width,
+        height: expandedCard.style.height,
+        maxHeight: expandedCard.style.maxHeight,
+      };
+      expandedCard.style.width = `${targetWidth}px`;
+      expandedCard.style.height = 'auto';
+      expandedCard.style.maxHeight = 'none';
+
+      const naturalHeight = expandedCard.scrollHeight;
+      const targetHeight = Math.min(naturalHeight, vh - padding * 2);
+
+      expandedCard.style.width = prevStyles.width;
+      expandedCard.style.height = prevStyles.height;
+      expandedCard.style.maxHeight = prevStyles.maxHeight;
+
+      return {
+        top: Math.max(padding, (vh - targetHeight) / 2),
+        left: (vw - targetWidth) / 2,
+        width: targetWidth,
+        height: targetHeight,
+      };
+    }
+
+    /**
+     * 홈 화면 카드 클릭 시 해당 카드 위치에서 가운데로 이동·확장하며 상세 모달 표시
+     */
+    function openCardModal(game, originCardEl) {
+      if (activeGame || isModalClosing) return;
+
+      activeGame = game;
+      activeOriginCard = originCardEl;
+      lastFocusedEl = document.activeElement;
+
+      const isGemini = game.maker === 'gemini';
+      const originRect = originCardEl.getBoundingClientRect();
+
+      // 제작 AI별 뱃지 및 바로가기 버튼 스타일 (Claude: 주황 / Gemini: 빨·노·초·파 그라데이션)
+      const badgeHtml = isGemini
+        ? `<span class="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-slate-900/80 px-3 py-1 text-[11px] font-bold tracking-tight text-white shadow-sm">
+             <span class="gemini-badge-dot h-2.5 w-2.5 rounded-full"></span>
+             Made by Gemini
+           </span>`
+        : `<span class="inline-flex items-center gap-1.5 rounded-full border border-orange-300/60 bg-orange-500/95 px-3 py-1 text-[11px] font-bold tracking-tight text-white shadow-sm dark:border-orange-300/30 dark:bg-orange-500/90">
+             <span class="h-2 w-2 rounded-full bg-amber-100"></span>
+             Made by Claude
+           </span>`;
+
+      const buttonClasses = isGemini
+        ? 'btn-gemini btn-shine btn-gemini-text'
+        : 'btn-claude btn-shine';
+
+      // 확장 모달 카드 배경도 제작 AI 모델 테마에 맞춰 적용
+      expandedCard.classList.remove('card-bg-claude', 'card-bg-gemini');
+      expandedCard.classList.add(isGemini ? 'card-bg-gemini' : 'card-bg-claude');
+
+      expandedCard.style.setProperty('--glow-color', game.accentGlow);
+      expandedCard.style.setProperty('--inner-glow', game.innerGlow);
+
+      expandedCard.innerHTML = `
+        <div class="card-spotlight pointer-events-none absolute inset-0 rounded-3xl opacity-70" aria-hidden="true"></div>
+
+        <!-- 상단 확대 일러스트 배너 -->
+        <div class="relative h-44 w-full shrink-0 overflow-hidden border-b border-white/50 bg-gradient-to-br ${game.bannerClass} p-4 sm:h-52 dark:border-white/10">
+          <!-- 좌측 상단 카테고리 및 제작 AI 뱃지 -->
+          <div class="modal-details absolute left-3.5 top-3.5 z-10 flex flex-wrap items-center gap-2 pr-14">
+            <span class="rounded-full border border-slate-900/10 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:border-white/15 dark:bg-slate-950/75 dark:text-slate-200">
+              ${game.category}
+            </span>
+            ${badgeHtml}
+          </div>
+
+          <!-- 우측 상단 닫기 버튼 -->
+          <button
+            id="modalCloseBtn"
+            type="button"
+            aria-label="상세 카드 닫기"
+            class="modal-details absolute right-3.5 top-3.5 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-slate-900/75 text-white shadow-md transition-[transform,background-color] duration-200 hover:scale-105 hover:bg-slate-900 active:scale-95"
+          >
+            <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+
+          <!-- 중앙 SVG 아이콘 -->
+          <div class="relative z-0 flex h-full w-full items-end justify-center pt-6">
+            ${scopeSvgIds(game.svg, 'modal')}
+          </div>
+        </div>
+
+        <!-- 상세 설명, 링크 및 바로가기 영역 -->
+        <div class="relative z-10 flex flex-1 flex-col p-6 sm:p-7">
+          <h2
+            id="modalCardTitle"
+            class="text-center text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[26px] dark:text-white"
+          >
+            ${game.title}
+          </h2>
+
+          <div class="modal-details mt-4 flex flex-1 flex-col">
+            <p class="text-center text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
+              ${game.description}
+            </p>
+
+            <!-- 주소 표시 + 원클릭 복사 버튼 -->
+            <div class="mt-5 flex items-center justify-between gap-2 rounded-2xl border border-slate-900/10 bg-white/65 px-3.5 py-2.5 dark:border-white/12 dark:bg-black/35">
+              <span class="truncate font-mono text-xs text-slate-700 dark:text-slate-200" title="${game.url}">
+                ${game.displayUrl}
+              </span>
+              <button
+                type="button"
+                id="modalCopyBtn"
+                aria-label="${game.title} 링크 복사"
+                class="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-slate-900 hover:shadow-sm dark:text-slate-200 dark:hover:bg-white/10 dark:hover:text-white"
+              >
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+                </svg>
+                복사
+              </button>
+            </div>
+
+            <!-- 하단 바로가기 버튼 -->
+            <a
+              href="${game.url}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="${buttonClasses} mt-5 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-base font-extrabold tracking-wide text-white"
+            >
+              <span>바로가기</span>
+              <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 17 17 7"></path>
+                <path d="M7 7h10v10"></path>
+              </svg>
+            </a>
+          </div>
+        </div>
+      `;
+
+      // 닫기 및 링크 복사 이벤트 바인딩
+      const closeBtn = expandedCard.querySelector('#modalCloseBtn');
+      const copyBtn = expandedCard.querySelector('#modalCopyBtn');
+      if (closeBtn) closeBtn.addEventListener('click', closeCardModal);
+      if (copyBtn) {
+        copyBtn.addEventListener('click', () => copyLinkToClipboard(game.url, game.title));
+      }
+
+      // 오버레이 표시 후 목표 크기 계산 (레이아웃 읽기는 한 번만 수행)
+      cardModalOverlay.classList.remove('hidden');
+      expandedCard.style.transition = 'none';
+      expandedCard.style.visibility = 'hidden';
+      expandedCard.style.transform = '';
+      expandedCard.style.overflow = 'hidden';
+      cardModalBackdrop.classList.remove('is-open');
+
+      const targetRect = computeModalTargetRect();
+      const detailBlocks = Array.from(expandedCard.querySelectorAll('.modal-details'));
+
+      // 모달 최종 좌표/크기를 한 번만 고정 (이후 프레임에서는 transform/opacity만 변경)
+      expandedCard.style.top = `${targetRect.top}px`;
+      expandedCard.style.left = `${targetRect.left}px`;
+      expandedCard.style.width = `${targetRect.width}px`;
+      expandedCard.style.height = `${targetRect.height}px`;
+      expandedCardRect = targetRect;
+
+      // 배경 스크롤 잠금 및 배경 오브 일시정지
+      lockBodyScroll();
+
+      if (prefersReducedMotion()) {
+        originCardEl.style.opacity = '0';
+        expandedCard.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        expandedCard.style.opacity = '1';
+        expandedCard.style.visibility = 'visible';
+        expandedCard.style.overflowY = 'auto';
+        cardModalBackdrop.classList.add('is-open');
+        detailBlocks.forEach((el) => el.classList.add('is-visible'));
+        if (closeBtn) closeBtn.focus({ preventScroll: true });
+        return;
+      }
+
+      // GPU FLIP 시작 변환 계산: 원래 카드 중심에서 중앙 모달 위치로 transform만으로 이동·확장
+      const originCX = originRect.left + originRect.width / 2;
+      const originCY = originRect.top + originRect.height / 2;
+      const targetCX = targetRect.left + targetRect.width / 2;
+      const targetCY = targetRect.top + targetRect.height / 2;
+      const dx = originCX - targetCX;
+      const dy = originCY - targetCY;
+      const startScale = Math.max(
+        0.42,
+        Math.min(originRect.width / targetRect.width, originRect.height / targetRect.height) * 1.08
+      );
+
+      expandedCard.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${startScale})`;
+      expandedCard.style.opacity = '0.9';
+      expandedCard.style.visibility = 'visible';
+
+      // 이중 requestAnimationFrame으로 SVG 첫 페인트를 마친 뒤 프레임 드랍 없이 GPU 전환 시작
+      modalOpenRaf1 = requestAnimationFrame(() => {
+        modalOpenRaf1 = null;
+        modalOpenRaf2 = requestAnimationFrame(() => {
+          modalOpenRaf2 = null;
+          if (!activeGame || isModalClosing || activeGame !== game) return;
+
+          originCardEl.style.opacity = '0';
+          expandedCard.style.transition =
+            'transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease';
+          expandedCard.style.transform = 'translate3d(0, 0, 0) scale(1)';
+          expandedCard.style.opacity = '1';
+          cardModalBackdrop.classList.add('is-open');
+
+          if (modalRevealTimer) clearTimeout(modalRevealTimer);
+          modalRevealTimer = setTimeout(() => {
+            detailBlocks.forEach((el) => el.classList.add('is-visible'));
+          }, 95);
+
+          if (modalFinishTimer) clearTimeout(modalFinishTimer);
+          modalFinishTimer = setTimeout(() => {
+            if (!isModalClosing && activeGame === game) {
+              expandedCard.style.overflowY = 'auto';
+              if (closeBtn) closeBtn.focus({ preventScroll: true });
+            }
+          }, 400);
+        });
+      });
+    }
+
+    /**
+     * 확장된 카드를 GPU transform만으로 원래 그리드 카드 위치로 부드럽게 축소·복귀하며 닫기
+     */
+    function closeCardModal() {
+      if (!activeGame || isModalClosing) return;
+      isModalClosing = true;
+
+      const openWasPending = modalOpenRaf1 !== null || modalOpenRaf2 !== null;
+      if (modalOpenRaf1 !== null) {
+        cancelAnimationFrame(modalOpenRaf1);
+        modalOpenRaf1 = null;
+      }
+      if (modalOpenRaf2 !== null) {
+        cancelAnimationFrame(modalOpenRaf2);
+        modalOpenRaf2 = null;
+      }
+      if (modalRevealTimer) clearTimeout(modalRevealTimer);
+      if (modalFinishTimer) clearTimeout(modalFinishTimer);
+
+      const originCardEl =
+        cardGrid.querySelector(`[data-game-id="${activeGame.id}"]`) || activeOriginCard;
+      const detailBlocks = Array.from(expandedCard.querySelectorAll('.modal-details'));
+
+      detailBlocks.forEach((el) => {
+        el.classList.remove('is-visible');
+        el.classList.add('is-hiding');
+      });
+      cardModalBackdrop.classList.remove('is-open');
+      expandedCard.style.overflow = 'hidden';
+
+      const finishClose = () => {
+        if (originCardEl) originCardEl.style.opacity = '';
+        cardModalOverlay.classList.add('hidden');
+        expandedCard.innerHTML = '';
+        expandedCard.style.transform = '';
+        expandedCard.style.opacity = '';
+        expandedCard.style.transition = '';
+        expandedCard.style.overflowY = '';
+        expandedCard.classList.remove('card-bg-claude', 'card-bg-gemini');
+        expandedCardRect = null;
+        unlockBodyScroll();
+
+        const restoreEl = lastFocusedEl;
+        activeGame = null;
+        activeOriginCard = null;
+        lastFocusedEl = null;
+        isModalClosing = false;
+
+        if (restoreEl && typeof restoreEl.focus === 'function') {
+          restoreEl.focus({ preventScroll: true });
+        }
+      };
+
+      if (prefersReducedMotion() || openWasPending) {
+        finishClose();
+        return;
+      }
+
+      if (originCardEl && document.body.contains(originCardEl) && expandedCardRect) {
+        const originRect = originCardEl.getBoundingClientRect();
+        const originCX = originRect.left + originRect.width / 2;
+        const originCY = originRect.top + originRect.height / 2;
+        const targetCX = expandedCardRect.left + expandedCardRect.width / 2;
+        const targetCY = expandedCardRect.top + expandedCardRect.height / 2;
+        const dx = originCX - targetCX;
+        const dy = originCY - targetCY;
+        const endScale = Math.max(
+          0.42,
+          Math.min(
+            originRect.width / expandedCardRect.width,
+            originRect.height / expandedCardRect.height
+          ) * 1.08
+        );
+
+        expandedCard.style.transition =
+          'transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease 0.08s';
+        expandedCard.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${endScale})`;
+        expandedCard.style.opacity = '0';
+
+        // 카드가 원래 자리에 닿기 직전 원본 카드를 부드럽게 페이드인
+        setTimeout(() => {
+          if (originCardEl && isModalClosing) originCardEl.style.opacity = '1';
+        }, 120);
+      } else {
+        expandedCard.style.transition = 'transform 0.22s ease, opacity 0.2s ease';
+        expandedCard.style.transform = 'translate3d(0, 12px, 0) scale(0.92)';
+        expandedCard.style.opacity = '0';
+      }
+
+      modalFinishTimer = setTimeout(finishClose, 300);
+    }
+
+    /**
+     * 홈 화면 카드 생성 (아이콘과 제목만 깔끔하게 표시)
+     */
+    function renderCards() {
+      const normalizedQuery = searchQuery.trim().toLowerCase();
+
+      const filtered = GAMES.filter((game) => {
+        const matchMaker = activeFilter === 'all' || game.maker === activeFilter;
+        const matchQuery =
+          !normalizedQuery ||
+          game.title.toLowerCase().includes(normalizedQuery) ||
+          game.description.toLowerCase().includes(normalizedQuery) ||
+          game.makerLabel.toLowerCase().includes(normalizedQuery) ||
+          game.category.toLowerCase().includes(normalizedQuery);
+        return matchMaker && matchQuery;
+      });
+
+      cardGrid.innerHTML = '';
+
+      if (filtered.length === 0) {
+        cardGrid.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        emptyState.classList.add('flex');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      emptyState.classList.remove('flex');
+      cardGrid.classList.remove('hidden');
+
+      filtered.forEach((game, index) => {
+        const isGemini = game.maker === 'gemini';
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.dataset.gameId = game.id;
+        card.setAttribute('aria-label', `${game.title} 상세 정보 열기`);
+        card.className =
+          `game-card animate-card-enter ${isGemini ? 'card-bg-gemini focus-visible:ring-blue-400' : 'card-bg-claude focus-visible:ring-orange-400'} group flex w-full cursor-pointer flex-col items-center overflow-hidden rounded-3xl border p-3 text-center focus-visible:outline-none focus-visible:ring-2 sm:p-4`;
+        card.style.setProperty('--glow-color', game.accentGlow);
+        card.style.setProperty('--inner-glow', game.innerGlow);
+        card.style.animationDelay = `${index * 55}ms`;
+
+        // 등장 애니메이션 완료 후 클래스를 제거해 hover transform이 즉각 반응하도록 보장
+        card.addEventListener('animationend', () => {
+          card.classList.remove('animate-card-enter');
+          card.style.animationDelay = '';
+        }, { once: true });
+
+        card.innerHTML = `
+          <!-- 커서를 따라오는 카드 내부 광원 -->
+          <div class="card-spotlight pointer-events-none absolute inset-0 rounded-3xl opacity-0 transition-opacity duration-300 group-hover:opacity-100" aria-hidden="true"></div>
+
+          <!-- 아이콘 배너 영역 -->
+          <div class="relative z-10 flex h-28 w-full items-center justify-center overflow-hidden rounded-2xl border border-white/55 bg-gradient-to-br ${game.bannerClass} p-2.5 sm:h-36 sm:p-3 lg:h-40 dark:border-white/10">
+            <div class="pointer-events-none absolute inset-0 opacity-25 [background-image:radial-gradient(currentColor_0.8px,transparent_0.8px)] [background-size:14px_14px]"></div>
+            <div class="relative flex h-full w-full items-center justify-center transition-transform duration-300 ease-out group-hover:scale-105">
+              ${game.svg}
+            </div>
+          </div>
+
+          <!-- 제목 -->
+          <h2 class="relative z-10 mt-3 line-clamp-2 w-full px-1 pb-1 text-sm font-extrabold tracking-tight text-slate-900 transition-colors sm:mt-3.5 sm:text-base lg:text-lg dark:text-white ${isGemini ? 'group-hover:text-blue-600 dark:group-hover:text-sky-300' : 'group-hover:text-orange-600 dark:group-hover:text-orange-300'}">
+            ${game.title}
+          </h2>
+        `;
+
+        // 마우스 진입 시 rect를 캐싱하고 rAF로 스로틀링해 스포트라이트 이동 중 리플로우 제거
+        card.addEventListener('pointerenter', () => {
+          cardRectCache.set(card, card.getBoundingClientRect());
+        }, { passive: true });
+        attachSpotlightListeners(card, () => {
+          let rect = cardRectCache.get(card);
+          if (!rect) {
+            rect = card.getBoundingClientRect();
+            cardRectCache.set(card, rect);
+          }
+          return rect;
+        });
+
+        // 카드 클릭/터치 시 가운데로 확장되는 상세 모달 열기
+        card.addEventListener('click', () => openCardModal(game, card));
+
+        cardGrid.appendChild(card);
+      });
+    }
+
+    /**
+     * 선택된 테마 모드('system' | 'light' | 'dark')에 따라 실제 다크 모드 여부 계산
+     */
+    function resolveIsDark(mode) {
+      if (mode === 'dark') return true;
+      if (mode === 'light') return false;
+      return Boolean(systemThemeMedia && systemThemeMedia.matches);
+    }
+
+    /**
+     * 3단 테마 전환 컨트롤 버튼의 활성 상태 및 툴팁 동기화
+     */
+    function updateThemeButtons(mode) {
+      const systemIsDark = Boolean(systemThemeMedia && systemThemeMedia.matches);
+      themeModeButtons.forEach((btn) => {
+        const btnMode = btn.dataset.themeMode;
+        const isActive = btnMode === mode;
+        btn.setAttribute('aria-pressed', String(isActive));
+
+        if (btnMode === 'system') {
+          btn.title = `시스템 설정 자동 (현재 ${systemIsDark ? '다크' : '라이트'} 모드)`;
+        }
+
+        const baseClasses =
+          'theme-mode-btn inline-flex min-h-[34px] min-w-[34px] items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-[background-color,color,box-shadow] duration-200 sm:min-h-[36px] sm:px-3';
+
+        if (isActive) {
+          btn.className = `${baseClasses} bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900`;
+        } else {
+          btn.className = `${baseClasses} text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white`;
+        }
+      });
+    }
+
+    /**
+     * 테마 모드 적용 및 저장 (localStorage 예외 처리 포함)
+     */
+    function applyThemeMode(mode, persist = true, announce = false) {
+      const safeMode = mode === 'light' || mode === 'dark' || mode === 'system' ? mode : 'system';
+      currentThemeMode = safeMode;
+
+      const isDark = resolveIsDark(safeMode);
+      document.documentElement.classList.toggle('dark', isDark);
+      updateThemeButtons(safeMode);
+
+      if (persist) {
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, safeMode);
+        } catch (err) {
+          // iFrame sandbox 등에서 스토리지 접근 불가 시 조용히 무시
+        }
+      }
+
+      if (announce) {
+        if (safeMode === 'system') {
+          showToast(`시스템 설정에 맞춰 자동 전환됩니다 (${isDark ? '다크' : '라이트'}).`);
+        } else if (safeMode === 'light') {
+          showToast('라이트 모드로 전환되었습니다.');
+        } else {
+          showToast('다크 모드로 전환되었습니다.');
+        }
+      }
+    }
+
+    /**
+     * 앱 초기화
+     */
+    function initApp() {
+      // 저장된 테마 모드 확인 (기본값: 브라우저/시스템 설정 자동 따름)
+      let initialMode = 'system';
+      try {
+        const saved = localStorage.getItem(THEME_STORAGE_KEY);
+        if (saved === 'light' || saved === 'dark' || saved === 'system') {
+          initialMode = saved;
+        }
+      } catch (err) {
+        initialMode = 'system';
+      }
+      applyThemeMode(initialMode, false, false);
+
+      // OS/브라우저 라이트·다크 설정 변경 시 '시스템' 모드라면 실시간 반영
+      if (systemThemeMedia) {
+        const handleSystemThemeChange = () => {
+          if (currentThemeMode === 'system') {
+            applyThemeMode('system', false, false);
+          } else {
+            updateThemeButtons(currentThemeMode);
+          }
+        };
+        if (typeof systemThemeMedia.addEventListener === 'function') {
+          systemThemeMedia.addEventListener('change', handleSystemThemeChange);
+        } else if (typeof systemThemeMedia.addListener === 'function') {
+          systemThemeMedia.addListener(handleSystemThemeChange);
+        }
+      }
+
+      updateCounts();
+      updateFilterStyles();
+      renderCards();
+
+      // 3단 테마 전환 버튼 클릭
+      themeModeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetMode = btn.dataset.themeMode;
+          if (targetMode === currentThemeMode) return;
+          applyThemeMode(targetMode, true, true);
+        });
+      });
+
+      // 필터 탭 클릭
+      filterButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFilter = btn.dataset.filter;
+          updateFilterStyles();
+          renderCards();
+        });
+      });
+
+      // 실시간 검색 입력
+      if (searchInput) {
+        searchInput.addEventListener('input', (event) => {
+          searchQuery = event.target.value;
+          if (clearSearchBtn) clearSearchBtn.classList.toggle('hidden', searchQuery.length === 0);
+          renderCards();
+        });
+      }
+
+      // 검색어 지우기 버튼
+      if (clearSearchBtn) {
+        clearSearchBtn.addEventListener('click', () => {
+          searchQuery = '';
+          if (searchInput) searchInput.value = '';
+          clearSearchBtn.classList.add('hidden');
+          renderCards();
+          if (searchInput) searchInput.focus();
+        });
+      }
+
+      // 빈 결과 상태에서 필터 초기화 버튼
+      if (resetAllBtn) {
+        resetAllBtn.addEventListener('click', () => {
+          activeFilter = 'all';
+          searchQuery = '';
+          if (searchInput) searchInput.value = '';
+          if (clearSearchBtn) clearSearchBtn.classList.add('hidden');
+          updateFilterStyles();
+          renderCards();
+        });
+      }
+
+      // 현재 연도 자동 갱신
+      const currentYearEl = document.getElementById('currentYear');
+      if (currentYearEl) {
+        currentYearEl.textContent = String(new Date().getFullYear());
+      }
+
+      // 모달 배경 클릭 시 닫기 및 확장 카드 스포트라이트 연동
+      if (cardModalBackdrop) {
+        cardModalBackdrop.addEventListener('click', closeCardModal);
+      }
+      if (expandedCard) {
+        attachSpotlightListeners(expandedCard, () => expandedCardRect);
+      }
+
+      // 키보드 단축키 (Escape: 모달 닫기·검색 초기화, /: 검색 포커스)
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && activeGame) {
+          closeCardModal();
+          return;
+        }
+        if (
+          event.key === '/' &&
+          !activeGame &&
+          searchInput &&
+          document.activeElement !== searchInput &&
+          !event.ctrlKey &&
+          !event.metaKey
+        ) {
+          event.preventDefault();
+          searchInput.focus();
+        } else if (event.key === 'Escape' && searchInput && document.activeElement === searchInput) {
+          searchQuery = '';
+          searchInput.value = '';
+          if (clearSearchBtn) clearSearchBtn.classList.add('hidden');
+          searchInput.blur();
+          renderCards();
+        }
+      });
+    }
+
+    // 페이지 로드 완료 시 실행
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>
